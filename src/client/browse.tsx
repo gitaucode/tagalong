@@ -1,6 +1,6 @@
-import { useMemo, useRef, useState } from "react";
+import { type MouseEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
-import { KINDS, type Kind, eatHour, eatWeekday, eatDay, kes } from "../shared";
+import { KINDS, type Kind, OFFERS, eatHour, eatWeekday, eatDay, kes } from "../shared";
 import { type Person, Icon, MODE, Oops, PlayIcon, Star, api, photo, useLoad, useMe, useTitle, useVoice } from "./lib";
 
 const ART: Record<Kind | "all", [string, string]> = {
@@ -22,24 +22,68 @@ function Voice({ id, name }: { id: string; name: string }) {
   return <button type="button" className="voice" aria-label={`${v.on ? "Stop" : "Play"} ${name}'s voice intro`} onClick={v.toggle}><span><PlayIcon on={v.on} />{v.on ? "Playing" : "Listen"}</span></button>;
 }
 
-export function Card({ p, saved, onSave }: { p: Person; saved: boolean; onSave: () => void }) {
+const Heart = ({ on }: { on: boolean }) => <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill={on ? "#e0282e" : "rgba(23,23,26,.45)"} stroke="#fff" strokeWidth="1.800" strokeLinejoin="round"><path d="M12 20.500S3 15 3 8.800A4.800 4.800 0 0 1 12 6.500a4.800 4.800 0 0 1 9 2.300C21 15 12 20.500 12 20.500z" /></svg>;
+const place = (p: Person) => (p.mode === "online" ? "Online" : `${p.city}${p.mode === "both" ? " or online" : ""}`);
+const only = (p: Person) => (p.accepts === "anyone" ? "" : `${p.accepts === "woman" ? "Women" : "Men"} only`);
+
+export function Card({ p, saved, onSave, onPeek }: { p: Person; saved: boolean; onSave: () => void; onPeek: () => void }) {
+  // A plain tap opens the preview. Opening in a new tab still goes to the full page.
+  const tap = (e: MouseEvent) => { if (e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return; e.preventDefault(); onPeek(); };
   const badge = p.sample ? "Sample" : p.isNew && !p.reviews ? "New" : p.done >= 20 && (p.rating ?? 0) >= 4.8 ? "Top rated" : "";
   return (
     <article className="card">
       <div className="pic">
         <img src={photo(p.photos[0]!)} alt={p.name} loading="lazy" />
         {badge && <span className={`badge${badge === "New" ? "" : badge === "Sample" ? " sample" : " top"}`}>{badge}</span>}
-        <button type="button" className="heart" aria-pressed={saved} aria-label={`${saved ? "Remove" : "Save"} ${p.name}`} onClick={onSave}><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill={saved ? "#e0282e" : "rgba(23,23,26,.45)"} stroke="#fff" strokeWidth="1.800" strokeLinejoin="round"><path d="M12 20.500S3 15 3 8.800A4.800 4.800 0 0 1 12 6.500a4.800 4.800 0 0 1 9 2.300C21 15 12 20.500 12 20.500z" /></svg></button>
+        <button type="button" className="heart" aria-pressed={saved} aria-label={`${saved ? "Remove" : "Save"} ${p.name}`} onClick={onSave}><Heart on={saved} /></button>
         {p.voice && <Voice id={p.id} name={p.name} />}
       </div>
       <div className="info">
-        <div className="row between" style={{ gap: 6, flexWrap: "nowrap" }}><h3><Link to={`/p/${p.id}`}>{p.name}</Link><span>, {p.age}</span></h3>{p.rating && <Star n={p.rating.toFixed(1)} />}</div>
+        <div className="row between" style={{ gap: 6, flexWrap: "nowrap" }}><h3><Link to={`/p/${p.id}`} aria-haspopup="dialog" onClick={tap}>{p.name}</Link><span>, {p.age}</span></h3>{p.rating && <Star n={p.rating.toFixed(1)} />}</div>
         <div className="row" style={{ gap: "4px 8px", fontSize: 13 }}><span className="tag y">{KINDS[p.kind]}</span><span className="muted">{p.done ? `${p.done} booked` : "Be the first"}</span></div>
         <p className="offer">{p.headline}</p>
         <div><span className="price">{kes(p.price)}</span><span className="muted">/hr</span></div>
-        <div className="muted" style={{ fontSize: 13 }}>{p.mode === "online" ? "Online" : `${p.city}${p.mode === "both" ? " or online" : ""}`}{p.accepts !== "anyone" && `, ${p.accepts === "woman" ? "women" : "men"} only`}</div>
+        <div className="muted" style={{ fontSize: 13 }}>{place(p)}{only(p) && `, ${only(p).toLowerCase()}`}</div>
       </div>
     </article>
+  );
+}
+
+const dayText = (day: string, now = Date.now()) => day === eatDay(now) ? "Today" : day === eatDay(now + 86400_000) ? "Tomorrow" : new Date(`${day}T12:00:00Z`).toLocaleDateString("en-GB", { weekday: "long", timeZone: "UTC" });
+
+/** A quick look at someone without leaving the list. */
+function Peek({ p, saved, onSave, onClose }: { p: Person; saved: boolean; onSave: () => void; onClose: () => void }) {
+  const box = useRef<HTMLDialogElement>(null), shown = useRef(false);
+  const [i, setI] = useState(0);
+  const { data } = useLoad<{ person: Person }>(`/companions/${p.id}`);
+  const { data: free } = useLoad<{ days: { day: string; times: string[] }[] }>(`/companions/${p.id}/times?hours=${OFFERS[p.kind][0]![1]}`);
+  const next = free?.days.find((d) => d.times.length);
+  useLayoutEffect(() => { const d = box.current!; d.showModal(); shown.current = true; return () => { shown.current = false; d.close(); }; }, []);
+  const close = () => { if (!shown.current) return; shown.current = false; onClose(); }; // Only once, or a double tap would leave the page.
+  const turn = (d: number) => setI((n) => (n + d + p.photos.length) % p.photos.length);
+  return (
+    <dialog ref={box} className="peek" aria-labelledby="peek-name" onCancel={(e) => { e.preventDefault(); close(); }} onClose={(e) => { if (!e.currentTarget.open) close(); }} onClick={(e) => { if (e.target === e.currentTarget) close(); }}>
+      <div className="peek-in">
+        <div className="pic"><img src={photo(p.photos[i]!)} alt={p.name} />{p.sample && <span className="badge">Sample</span>}
+          {p.photos.length > 1 && <><button type="button" className="round prev" aria-label="Previous photo" onClick={() => turn(-1)}><Icon name="back" size={18} /></button><button type="button" className="round next" aria-label="Next photo" onClick={() => turn(1)}><Icon name="next" size={18} /></button><span className="count">{i + 1} of {p.photos.length}</span></>}
+          <button type="button" className="heart" aria-pressed={saved} aria-label={`${saved ? "Remove" : "Save"} ${p.name}`} onClick={onSave}><Heart on={saved} /></button>
+          {p.voice && <Voice id={p.id} name={p.name} />}
+        </div>
+        <div className="about">
+          <div className="scroll">
+            <div><h2 id="peek-name">{p.name}<span>, {p.age}</span></h2>
+              <div className="row small" style={{ gap: "4px 12px", marginTop: 4 }}>{p.rating && <Star n={`${p.rating.toFixed(1)} (${p.reviews})`} />}<span className="muted">{p.done ? `${p.done} booked` : "Be the first to book"}</span></div></div>
+            <p className="strong">{p.headline}</p>
+            <p className="bio">{data?.person.about}</p>
+            <div className="row" style={{ gap: 6 }}><span className="tag y">{KINDS[p.kind]}</span><span className="tag">{place(p)}</span><span className="tag">Speaks {p.languages}</span>{only(p) && <span className="tag">{only(p)}</span>}</div>
+            <p className="free"><Icon name="calendar" size={18} /><span>{!free ? "Checking free times..." : next ? <>Next free: <b>{dayText(next.day)} at {next.times[0]}</b></> : "No free times this week"}</span></p>
+            {p.sample && <p className="small muted">Sample profile. The photo is a stock picture and the details are made up.</p>}
+          </div>
+          <div className="row between end"><div><span className="price">{kes(p.price)}</span><span className="muted">/hr</span></div><Link className="btn yellow" to={`/p/${p.id}`} replace>View full profile</Link></div>
+        </div>
+        <button type="button" className="round shut" aria-label="Close" autoFocus onClick={close}><Icon name="close" size={20} /></button>
+      </div>
+    </dialog>
   );
 }
 
@@ -73,9 +117,12 @@ export function Browse({ side }: { side: "woman" | "man" }) {
   };
   const one = kind && kind in KINDS ? { title: KINDS[kind], list: pool.filter((p) => p.kind === kind) } : shelves.find((s) => s.id === row);
   const count = (n: number) => `${n} ${women ? (n === 1 ? "woman" : "women") : n === 1 ? "man" : "men"}`;
-  const cards = (list: Person[]) => list.map((p) => <Card key={p.id} p={p} saved={!!data?.saved.includes(p.id)} onSave={() => void save(p.id)} />);
+  const cards = (list: Person[]) => list.map((p) => <Card key={p.id} p={p} saved={!!data?.saved.includes(p.id)} onSave={() => void save(p.id)} onPeek={() => go(here.pathname + here.search, { state: { peek: p.id } })} />);
+  // The open preview is kept in the browser history, so the phone's back button closes it.
+  const peek = data?.people.find((p) => p.id === (here.state as { peek?: string } | null)?.peek);
   return (
     <>
+      {peek && <Peek key={peek.id} p={peek} saved={data!.saved.includes(peek.id)} onSave={() => void save(peek.id)} onClose={() => go(-1)} />}
       <div className="cats"><div className="wrap" role="group" aria-label="Activity">
         {(["all", ...Object.keys(KINDS)] as (Kind | "all")[]).map((k) => (
           <button key={k} type="button" aria-pressed={k === "all" ? !one : kind === k} onClick={() => setParams(k === "all" ? {} : { for: k })}>
