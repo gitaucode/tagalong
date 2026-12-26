@@ -92,3 +92,4 @@ img{display:block;object-fit:cover}
   .only-phone{display:inline-flex}.foot{display:none}.steps li{font-size:12px}.box{padding:18px}
 }
 @media (prefers-reduced-motion:no-preference){.card{transition:box-shadow .15s}}
+@media(max-width:379px){.nav .wrap{padding-left:12px;padding-right:12px}.nav nav{gap:6px}.nav .btn{padding:0 10px;font-size:13px}.logo{font-size:17px;gap:5px}.logo svg,.logo img{width:26px;height:auto}}
