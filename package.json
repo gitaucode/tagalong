@@ -10,7 +10,7 @@
     "db:remote": "wrangler d1 migrations apply tagalong --remote",
     "seed:local": "node scripts/seed.mjs",
     "test": "node --test --test-concurrency=1 test/*.test.mjs",
-    "deploy": "wrangler d1 migrations apply tagalong --remote && wrangler deploy"
+    "deploy": "wrangler deploy"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^6.0.0",

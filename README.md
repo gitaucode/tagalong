@@ -23,7 +23,8 @@ With no Paystack key, checkout is a "Pretend to pay" button.
    - Build command: `npm run build`
    - Deploy command: `npm run deploy`
 
-   Every push to `main` then goes live by itself, database changes included.
+   Keep the project name `tagalong`, so it matches `wrangler.jsonc`. Every push to `main` then goes live by itself.
+   The tables already exist. If a later change adds a file to `migrations/`, run `npm run db:remote` once: Cloudflare's own deploy key isn't allowed to change databases.
 2. **Email.** Login needs it. Onboard a domain under **Email Service > Email Sending**, then set `MAIL_FROM` in `wrangler.jsonc`, for example `hello@yourdomain.co.ke`. Sending to anyone (not only your own verified addresses) needs the Workers Paid plan.
 3. **Admin.** Put your email in `ADMIN_EMAILS`. Several are fine, separated by commas.
 4. **Address.** Set `APP_URL` to the site's real address.
