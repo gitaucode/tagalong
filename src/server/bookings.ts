@@ -3,7 +3,7 @@ import { DISPUTE_REASONS, HOURS_MAX, OFFERS, PAYOUT_DELAY_HOURS, type Kind, eatT
 import { type App, type Ctx, HOUR, body, fail, id, limit, mail, me, pick, text, verified, whole } from "./lib";
 import { type Booking, UNPAID_MINUTES, accept, cancel, confirmPayment, decline, getBooking, note, paid } from "./money";
 import { pretending, startCharge } from "./paystack";
-import { freeTimes } from "./companions";
+import { freeTimes, visible } from "./companions";
 
 export const bookings = new Hono<App>();
 
@@ -30,7 +30,7 @@ bookings.post("/bookings", async (c) => {
   const companion = text(b.companion, "a person", 40);
   if (companion === u.id) fail(400, "You can't book yourself.");
   const p = await c.env.DB.prepare(
-    "SELECT p.price, p.kind, p.mode, p.accepts FROM profiles p JOIN users u ON u.id = p.user_id WHERE p.user_id = ? AND p.status = 'live' AND u.id_status = 'approved' AND u.banned_at IS NULL",
+    `SELECT p.price, p.kind, p.mode, p.accepts FROM profiles p JOIN users u ON u.id = p.user_id WHERE p.user_id = ? AND ${visible(c.env)}`,
   ).bind(companion).first<{ price: number; kind: Kind; mode: string; accepts: string }>();
   if (!p || (await blocked(c.env, u.id, companion))) fail(404, "This profile isn't available.");
   if (p.accepts !== "anyone" && p.accepts !== u.gender) fail(403, `This person only accepts bookings from ${p.accepts === "woman" ? "women" : "men"}.`);

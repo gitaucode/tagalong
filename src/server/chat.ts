@@ -2,7 +2,8 @@ import { Hono } from "hono";
 import { REPORT_REASONS } from "../shared";
 import { type App, type Ctx, body, fail, id, limit, me, pick, text, verified } from "./lib";
 import { blocked } from "./bookings";
-import { openThread } from "./money";
+import { visible } from "./companions";
+import { note, openThread } from "./money";
 
 type Thread = { id: string; customer_id: string; companion_id: string };
 export const chat = new Hono<App>();
@@ -30,11 +31,13 @@ chat.post("/threads", async (c) => {
   const u = verified(c);
   const other = text((await body(c)).companion, "a person", 40);
   if (other === u.id) fail(400, "You can't message yourself.");
-  const live = await c.env.DB.prepare("SELECT p.accepts FROM profiles p JOIN users x ON x.id = p.user_id WHERE p.user_id = ? AND p.status = 'live' AND x.banned_at IS NULL").bind(other).first<{ accepts: string }>();
+  const live = await c.env.DB.prepare(`SELECT p.accepts, u.sample FROM profiles p JOIN users u ON u.id = p.user_id WHERE p.user_id = ? AND ${visible(c.env)}`).bind(other).first<{ accepts: string; sample: number }>();
   if (!live || (await blocked(c.env, u.id, other))) fail(404, "This profile isn't available.");
   if (live.accepts !== "anyone" && live.accepts !== u.gender) fail(403, `This person only hears from ${live.accepts === "woman" ? "women" : "men"}.`);
   await limit(c.env, `thread:${u.id}`, 20, 24 * 3600);
-  return c.json({ id: await openThread(c.env, u.id, other) });
+  const thread = await openThread(c.env, u.id, other);
+  if (live.sample && !(await c.env.DB.prepare("SELECT 1 FROM messages WHERE thread_id = ?").bind(thread).first())) await note(c.env, u.id, other, "This is a sample profile, so nobody will answer.");
+  return c.json({ id: thread });
 });
 
 chat.get("/threads/:id", async (c) => {

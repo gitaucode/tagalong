@@ -23,12 +23,12 @@ function Voice({ id, name }: { id: string; name: string }) {
 }
 
 export function Card({ p, saved, onSave }: { p: Person; saved: boolean; onSave: () => void }) {
-  const badge = p.isNew && !p.reviews ? "New" : p.done >= 20 && (p.rating ?? 0) >= 4.8 ? "Top rated" : "";
+  const badge = p.sample ? "Sample" : p.isNew && !p.reviews ? "New" : p.done >= 20 && (p.rating ?? 0) >= 4.8 ? "Top rated" : "";
   return (
     <article className="card">
       <div className="pic">
         <img src={photo(p.photos[0]!)} alt={p.name} loading="lazy" />
-        {badge && <span className={`badge${badge === "New" ? "" : " top"}`}>{badge}</span>}
+        {badge && <span className={`badge${badge === "New" ? "" : badge === "Sample" ? " sample" : " top"}`}>{badge}</span>}
         <button type="button" className="heart" aria-pressed={saved} aria-label={`${saved ? "Remove" : "Save"} ${p.name}`} onClick={onSave}><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill={saved ? "#e0282e" : "rgba(23,23,26,.45)"} stroke="#fff" strokeWidth="1.800" strokeLinejoin="round"><path d="M12 20.500S3 15 3 8.800A4.800 4.800 0 0 1 12 6.500a4.800 4.800 0 0 1 9 2.300C21 15 12 20.500 12 20.500z" /></svg></button>
         {p.voice && <Voice id={p.id} name={p.name} />}
       </div>
@@ -37,7 +37,7 @@ export function Card({ p, saved, onSave }: { p: Person; saved: boolean; onSave: 
         <div className="row" style={{ gap: "4px 8px", fontSize: 13 }}><span className="tag y">{KINDS[p.kind]}</span><span className="muted">{p.done ? `${p.done} booked` : "Be the first"}</span></div>
         <p className="offer">{p.headline}</p>
         <div><span className="price">{kes(p.price)}</span><span className="muted">/hr</span></div>
-        <div className="muted" style={{ fontSize: 13 }}>{MODE[p.mode]}{p.accepts !== "anyone" && `, ${p.accepts === "woman" ? "women" : "men"} only`}</div>
+        <div className="muted" style={{ fontSize: 13 }}>{p.mode === "online" ? "Online" : `${p.city}${p.mode === "both" ? " or online" : ""}`}{p.accepts !== "anyone" && `, ${p.accepts === "woman" ? "women" : "men"} only`}</div>
       </div>
     </article>
   );
@@ -49,11 +49,12 @@ export function Browse({ side }: { side: "woman" | "man" }) {
   const { me } = useMe();
   const { data, error, reload } = useLoad<{ people: Person[]; saved: string[] }>(`/companions?side=${side}`);
   const [params, setParams] = useSearchParams();
-  const [mode, setMode] = useState<"all" | "person" | "online">("all"), [max, setMax] = useState(99999);
+  const [mode, setMode] = useState<"all" | "person" | "online">("all"), [max, setMax] = useState(99999), [city, setCity] = useState("");
   const kind = params.get("for") as Kind | null, row = params.get("row");
   const go = useNavigate(), here = useLocation();
   useTitle(women ? "Women" : "Men");
-  const pool = useMemo(() => (data?.people ?? []).filter((p) => (mode === "all" || p.mode === "both" || p.mode === mode) && p.price <= max), [data, mode, max]);
+  const pool = useMemo(() => (data?.people ?? []).filter((p) => (mode === "all" || p.mode === "both" || p.mode === mode) && p.price <= max && (!city || p.city === city || p.mode !== "person")), [data, mode, max, city]);
+  const cities = useMemo(() => [...new Set((data?.people ?? []).filter((p) => p.mode !== "online").map((p) => p.city))].sort(), [data]);
   const shelves = useMemo<Shelf[]>(() => {
     const now = Date.now(), today = eatHour(now) < 19 ? eatWeekday(eatDay(now)) : -1;
     return [
@@ -88,6 +89,7 @@ export function Browse({ side }: { side: "woman" | "man" }) {
           <div className="row" style={{ gap: "0 18px" }}><h1>{women ? "Women" : "Men"} you can book</h1><Link className="link" to={women ? "/men" : "/"}>Browse {women ? "men" : "women"} instead</Link></div>
           <div className="row tools">
             <div className="seg" role="group" aria-label="How you meet">{([["all", "All"], ["person", "In person"], ["online", "Online"]] as const).map(([v, t]) => <button key={v} type="button" aria-pressed={mode === v} onClick={() => setMode(v)}>{t}</button>)}</div>
+            {cities.length > 1 && <select className="pill" aria-label="City" value={city} onChange={(e) => setCity(e.target.value)}><option value="">All cities</option>{cities.map((x) => <option key={x}>{x}</option>)}</select>}
             <select className="pill" aria-label="Price an hour" value={max} onChange={(e) => setMax(Number(e.target.value))}><option value={99999}>Any price</option>{[1500, 2000, 2500].map((n) => <option key={n} value={n}>Up to {kes(n)}</option>)}</select>
           </div>
         </div>
@@ -95,7 +97,7 @@ export function Browse({ side }: { side: "woman" | "man" }) {
         {!data && !error && <p className="shelf muted" role="status">Loading...</p>}
         {data && one && <section className="shelf"><div className="row between"><div><h2>{one.title}</h2><p className="sub">{count(one.list.length)}</p></div><button type="button" className="link strong" onClick={() => setParams({})}>Back to everyone</button></div><div className="grid">{cards(one.list)}</div></section>}
         {data && !one && shelves.map((s) => <Rail key={s.id} s={s} onAll={() => setParams({ row: s.id })}>{cards(s.list)}</Rail>)}
-        {data && (one ? !one.list.length : !shelves.length) && <div className="box center stack" style={{ marginTop: 34, alignItems: "center", padding: "48px 24px" }}><h2>{data.people.length ? "No one matches that yet" : "The first people are joining now"}</h2><p className="muted">{data.people.length ? "Try another activity or price." : "Check back soon, or be one of the first to offer your time."}</p>{data.people.length ? <button className="btn" onClick={() => { setMode("all"); setMax(99999); setParams({}); }}>Show everyone</button> : <Link className="btn" to="/offer">Offer your time</Link>}</div>}
+        {data && (one ? !one.list.length : !shelves.length) && <div className="box center stack" style={{ marginTop: 34, alignItems: "center", padding: "48px 24px" }}><h2>{data.people.length ? "No one matches that yet" : "The first people are joining now"}</h2><p className="muted">{data.people.length ? "Try another activity or price." : "Check back soon, or be one of the first to offer your time."}</p>{data.people.length ? <button className="btn" onClick={() => { setMode("all"); setMax(99999); setCity(""); setParams({}); }}>Show everyone</button> : <Link className="btn" to="/offer">Offer your time</Link>}</div>}
         <section className="box y row between" style={{ marginTop: 48, padding: "24px 28px" }}><div><h2>Got a few free hours?</h2><p>Set your own price, choose who can book you, and say no whenever you like.</p></div><Link className="btn" to="/offer">Offer your time</Link></section>
       </main>
     </>

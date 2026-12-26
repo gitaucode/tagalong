@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import type { Kind } from "../shared";
 
 export type Me = { id: string; email: string; name: string; gender: "woman" | "man" | null; dob: string | null; idStatus: "none" | "pending" | "approved" | "rejected"; idNote: string; admin: boolean; profile: string | null; unread: number };
-export type Person = { id: string; name: string; age: number; gender: "woman" | "man"; city: string; kind: Kind; headline: string; languages: string; price: number; mode: "person" | "online" | "both"; accepts: "anyone" | "woman" | "man"; days: number[]; voice: boolean; photos: string[]; done: number; rating: number | null; reviews: number; isNew: boolean; about?: string };
+export type Person = { id: string; name: string; age: number; gender: "woman" | "man"; city: string; kind: Kind; headline: string; languages: string; price: number; mode: "person" | "online" | "both"; accepts: "anyone" | "woman" | "man"; days: number[]; voice: boolean; photos: string[]; done: number; rating: number | null; reviews: number; isNew: boolean; sample: boolean; about?: string };
 export type Booking = {
   id: string; role: "customer" | "companion"; title: string; mode: "person" | "online"; place: string; note: string; callLink: string; startsAt: number; endsAt: number; hours: number; price: number; total: number;
   status: "unpaid" | "requested" | "accepted" | "done" | "expired" | "declined" | "cancelled"; refund: "none" | "needed" | "sent" | "done" | "failed"; other: { id: string; name: string; photo: string | null };

@@ -162,12 +162,12 @@ test("women-only profiles refuse men, and blocking hides both people", async () 
   assert.equal((await cat("GET", `/api/threads/${t}`)).status, 404, "strangers can't read a chat");
   ok(await amy("POST", "/api/reports", { user: await idOf(ben), reason: "Rude or abusive" }));
   assert.equal((await ben("POST", `/api/threads/${t}`, { body: "Hey" })).status, 403);
-  assert.equal(ok(await ben("GET", "/api/companions?side=woman")).people.length, 0);
+  assert.equal(ok(await ben("GET", "/api/companions?side=woman")).people.filter((p) => !p.sample).length, 0);
 });
 
 test("changing the wording sends a live profile back for a check; closing an account logs it out", async () => {
   ok(await amy("PUT", "/api/profile", { ...PROFILE, headline: "Something new" }));
-  assert.equal(ok(await app.as()("GET", "/api/companions?side=woman")).people.length, 0);
+  assert.equal(ok(await app.as()("GET", "/api/companions?side=woman")).people.filter((p) => !p.sample).length, 0);
   ok(await boss("POST", `/api/admin/ban/${await idOf(cat)}`, {}));
   assert.equal(ok(await cat("GET", "/api/me")).user, null);
 });
@@ -222,5 +222,26 @@ test("live Paystack keys are refused in a test build", async () => {
     const boss = await live.login("boss@test.co"), amy = await live.login("amy@test.co"), ben = await live.login("ben@test.co");
     await verify(live, boss, amy, "Amy", "woman"); await goLive(boss, amy); await verify(live, boss, ben, "Ben", "man");
     assert.equal((await order(ben, await idOf(amy))).status, 503);
+  } finally { await live.mf.dispose(); }
+});
+
+test("sample people fill a test site, say yes by themselves, and never show on a live one", async () => {
+  const site = await start();
+  try {
+    await site.cron(Date.now()); await site.cron(Date.now());
+    const people = ok(await site.as()("GET", "/api/companions?side=woman")).people;
+    assert.equal(people.length, 24); assert.ok(people.every((p) => p.sample && p.photos.length === 1));
+    const boss = await site.login("boss@test.co"), ben = await site.login("ben@test.co"); await verify(site, boss, ben, "Ben", "man");
+    const who = people.find((p) => p.kind === "city" && p.done > 15).id, b = ok(await order(ben, who));
+    ok(await ben("POST", `/api/bookings/${b.id}/pretend-pay`, {}));
+    assert.equal(ok(await ben("GET", `/api/bookings/${b.id}`)).booking.status, "accepted");
+  } finally { await site.mf.dispose(); }
+  const live = await start({ APP_ENV: "live" });
+  try {
+    await live.db.prepare("INSERT INTO users (id, email, name, gender, dob, id_status, sample, created_at) VALUES ('s','s@s','S','woman','1990-01-01','approved',1,0)").run();
+    await live.db.prepare("INSERT INTO profiles (user_id, status, live_at, created_at) VALUES ('s','live',0,0)").run();
+    await live.cron(Date.now());
+    assert.equal(ok(await live.as()("GET", "/api/companions?side=woman")).people.filter((p) => !p.sample).length, 0);
+    assert.equal((await live.as()("GET", "/api/companions/s")).status, 404);
   } finally { await live.mf.dispose(); }
 });

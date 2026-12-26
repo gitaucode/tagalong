@@ -3,14 +3,15 @@ import { BOOK_DAYS_AHEAD, HOURS_MAX, KINDS, PRICE_MAX, PRICE_MIN, START_TIMES, t
 import { type App, type Ctx, HOUR, body, fail, fileResponse, id, limit, me, pick, text, upload, verified, whole } from "./lib";
 import { UNPAID_MINUTES } from "./money";
 
-const LIVE = "p.status = 'live' AND u.id_status = 'approved' AND u.banned_at IS NULL";
+/** Who the public can see. Sample people only show on a test site. */
+export const visible = (env: Env) => `p.status = 'live' AND u.id_status = 'approved' AND u.banned_at IS NULL${env.APP_ENV === "live" ? " AND u.sample = 0" : ""}`;
 const NOT_BLOCKED = "NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker_id = u.id AND b.blocked_id = ?1) OR (b.blocker_id = ?1 AND b.blocked_id = u.id))";
 
 type Row = {
   id: string; name: string; dob: string; gender: "woman" | "man"; city: string; kind: Kind; headline: string; about: string; languages: string;
-  price: number; mode: string; accepts: string; days: string; voice_key: string | null; live_at: number; photos: string | null; done: number; rating: number | null; reviews: number;
+  price: number; mode: string; accepts: string; days: string; voice_key: string | null; live_at: number; sample: number; photos: string | null; done: number; rating: number | null; reviews: number;
 };
-const SELECT = `SELECT u.id, u.name, u.dob, u.gender, p.city, p.kind, p.headline, p.about, p.languages, p.price, p.mode, p.accepts, p.days, p.voice_key, p.live_at,
+const SELECT = `SELECT u.id, u.name, u.dob, u.gender, p.city, p.kind, p.headline, p.about, p.languages, p.price, p.mode, p.accepts, p.days, p.voice_key, p.live_at, u.sample,
   (SELECT group_concat(id) FROM (SELECT id FROM photos WHERE user_id = u.id ORDER BY position)) photos,
   (SELECT COUNT(*) FROM bookings WHERE companion_id = u.id AND status = 'done') done,
   (SELECT ROUND(AVG(rating), 1) FROM reviews WHERE companion_id = u.id) rating,
@@ -20,7 +21,7 @@ const SELECT = `SELECT u.id, u.name, u.dob, u.gender, p.city, p.kind, p.headline
 // Only what the public may see: an age, never the birthday, email or phone number.
 const card = (r: Row) => ({
   id: r.id, name: r.name, age: ageFrom(r.dob), gender: r.gender, city: r.city, kind: r.kind, headline: r.headline, languages: r.languages, price: r.price, mode: r.mode, accepts: r.accepts,
-  days: r.days.split(",").filter(Boolean).map(Number), voice: !!r.voice_key, photos: (r.photos ?? "").split(",").filter(Boolean), done: r.done, rating: r.rating, reviews: r.reviews, isNew: Date.now() - r.live_at < 30 * 24 * HOUR,
+  days: r.days.split(",").filter(Boolean).map(Number), voice: !!r.voice_key, photos: (r.photos ?? "").split(",").filter(Boolean), done: r.done, rating: r.rating, reviews: r.reviews, sample: !!r.sample, isNew: Date.now() - r.live_at < 30 * 24 * HOUR,
 });
 
 export const companions = new Hono<App>();
@@ -28,13 +29,13 @@ export const companions = new Hono<App>();
 companions.get("/companions", async (c) => {
   const gender = pick(c.req.query("side"), ["woman", "man"], "a side");
   const viewer = c.get("user")?.id ?? "";
-  const rows = await c.env.DB.prepare(`${SELECT} WHERE ${LIVE} AND u.gender = ?2 AND ${NOT_BLOCKED} ORDER BY p.live_at DESC LIMIT 300`).bind(viewer, gender).all<Row>();
+  const rows = await c.env.DB.prepare(`${SELECT} WHERE ${visible(c.env)} AND u.gender = ?2 AND ${NOT_BLOCKED} ORDER BY p.live_at DESC LIMIT 300`).bind(viewer, gender).all<Row>();
   const saved = viewer ? (await c.env.DB.prepare("SELECT companion_id id FROM saved WHERE user_id = ?").bind(viewer).all<{ id: string }>()).results.map((s) => s.id) : [];
   return c.json({ people: rows.results.map(card), saved });
 });
 
 companions.get("/companions/:id", async (c) => {
-  const r = await c.env.DB.prepare(`${SELECT} WHERE ${LIVE} AND u.id = ?2 AND ${NOT_BLOCKED}`).bind(c.get("user")?.id ?? "", c.req.param("id")).first<Row>();
+  const r = await c.env.DB.prepare(`${SELECT} WHERE ${visible(c.env)} AND u.id = ?2 AND ${NOT_BLOCKED}`).bind(c.get("user")?.id ?? "", c.req.param("id")).first<Row>();
   if (!r) fail(404, "This profile isn't available.");
   const reviews = await c.env.DB.prepare("SELECT r.rating, r.body, r.created_at at, u.name FROM reviews r JOIN users u ON u.id = r.customer_id WHERE r.companion_id = ? ORDER BY r.created_at DESC LIMIT 30").bind(r.id).all();
   return c.json({ person: { ...card(r), about: r.about }, reviews: reviews.results });
@@ -162,11 +163,12 @@ export const media = new Hono<App>();
 type Shown = { key: string | null; user_id: string; live: number };
 async function show(c: Ctx, row: Shown | null) {
   if (!row?.key || !(row.live || row.user_id === c.get("user")?.id || c.get("admin"))) fail(404, "Not found.");
+  if (row.key.startsWith("asset:")) return c.env.ASSETS.fetch(new URL(row.key.slice(6), c.req.url));
   const file = await c.env.FILES.get(row.key);
   if (!file) fail(404, "Not found.");
   return fileResponse(file, row.live ? "public, max-age=3600" : "private, no-store");
 }
 media.get("/photo/:id", async (c) =>
-  show(c, await c.env.DB.prepare(`SELECT ph.key, ph.user_id, COALESCE(${LIVE}, 0) live FROM photos ph JOIN users u ON u.id = ph.user_id LEFT JOIN profiles p ON p.user_id = ph.user_id WHERE ph.id = ?`).bind(c.req.param("id")).first<Shown>()));
+  show(c, await c.env.DB.prepare(`SELECT ph.key, ph.user_id, COALESCE(${visible(c.env)}, 0) live FROM photos ph JOIN users u ON u.id = ph.user_id LEFT JOIN profiles p ON p.user_id = ph.user_id WHERE ph.id = ?`).bind(c.req.param("id")).first<Shown>()));
 media.get("/voice/:id", async (c) =>
-  show(c, await c.env.DB.prepare(`SELECT p.voice_key key, p.user_id, ${LIVE} live FROM profiles p JOIN users u ON u.id = p.user_id WHERE p.user_id = ?`).bind(c.req.param("id")).first<Shown>()));
+  show(c, await c.env.DB.prepare(`SELECT p.voice_key key, p.user_id, ${visible(c.env)} live FROM profiles p JOIN users u ON u.id = p.user_id WHERE p.user_id = ?`).bind(c.req.param("id")).first<Shown>()));

@@ -34,11 +34,12 @@ export function Profile() {
       <Link className="back" to={p.gender === "woman" ? "/" : "/men"}><Icon name="back" size={18} />Back to browsing</Link>
       <div className="split" style={{ marginTop: 10 }}>
         <div className="stack big">
+          {p.sample && <p className="box y"><b>Sample profile.</b> This shows how Tagalong will look. The photo is a stock picture, the details and reviews are made up, and this person isn't on Tagalong.</p>}
           <div>
             <div className={`gallery${p.photos.length < 2 ? " one" : ""}`}><img src={photo(p.photos[0]!)} alt={p.name} />{p.photos.length > 1 && <div>{p.photos.slice(1, 4).map((x) => <img key={x} src={photo(x)} alt="" />)}</div>}</div>
             <div className="row between" style={{ marginTop: 22, gap: "14px 24px" }}>
               <div><h1>{p.name}<span style={{ fontWeight: 400 }} className="muted">, {p.age}</span></h1>
-                <div className="row" style={{ gap: "6px 14px", marginTop: 8, fontSize: 15 }}>{p.rating && <Star n={`${p.rating.toFixed(1)} (${p.reviews})`} />}<span>{p.done ? `${p.done} booked` : "New"}</span><span className="row" style={{ gap: 5 }}><Icon name="shield" size={18} />ID checked</span></div></div>
+                <div className="row" style={{ gap: "6px 14px", marginTop: 8, fontSize: 15 }}>{p.rating && <Star n={`${p.rating.toFixed(1)} (${p.reviews})`} />}<span>{p.done ? `${p.done} booked` : "New"}</span>{!p.sample && <span className="row" style={{ gap: 5 }}><Icon name="shield" size={18} />ID checked</span>}</div></div>
               {p.voice && <button type="button" className="btn" style={{ background: "var(--pale)", color: "var(--ink)", paddingLeft: 8 }} onClick={voice.toggle}><PlayIcon on={voice.on} size={34} />{voice.on ? "Stop" : `Hear ${p.name}`}</button>}
             </div>
           </div>
@@ -46,7 +47,7 @@ export function Profile() {
             <div className="row" style={{ gap: 8, marginTop: 16 }}><span className="tag y">{KINDS[p.kind]}</span><span className="tag">{p.city}</span><span className="tag">{MODE[p.mode]}</span><span className="tag">Speaks {p.languages}</span>{p.accepts !== "anyone" && <span className="tag">{p.accepts === "woman" ? "Women" : "Men"} only</span>}</div></section>
           <section><h2>What you can book</h2><div className="stack tight" style={{ marginTop: 14 }}>{offers.map(([t, n, sub], i) => (
             <button key={t} type="button" className="choice" aria-pressed={i === offer} onClick={() => { setOffer(i); setHours(null); }}><span><b>{t}</b><small>{sub}</small></span><span><b>{kes(p.price * n)}</b><small>{hoursText(n)}</small></span></button>))}</div></section>
-          <section><h2>{data.reviews.length ? "What people say" : "No reviews yet"}</h2>
+          <section><h2>{data.reviews.length ? (p.sample ? "Sample reviews" : "What people say") : "No reviews yet"}</h2>
             <ul className="reviews" style={{ marginTop: 14 }}>{data.reviews.map((r, i) => <li key={i}><Star n={r.rating} />{r.body && <p style={{ margin: "6px 0 10px", overflowWrap: "anywhere" }}>{r.body}</p>}<p className="small muted">{r.name}, {new Date(r.at).toLocaleDateString("en-GB", { month: "long", year: "numeric" })}</p></li>)}</ul></section>
         </div>
         <aside id="book" className="box stack" aria-label="Book" style={{ boxShadow: "0 8px 28px rgba(23,23,26,.07)" }}>

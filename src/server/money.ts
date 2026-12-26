@@ -42,6 +42,8 @@ export async function paid(env: Env, ref: string) {
   ).bind(now, ref).first<Booking>();
   if (b) {
     await note(env, b.customer_id, b.companion_id, `New request: ${b.title}, ${when(b.starts_at)}. Waiting for an answer.`);
+    // Sample people say yes by themselves, so the whole flow can be tried on a test site.
+    if (await env.DB.prepare("SELECT 1 FROM users WHERE id = ? AND sample = 1").bind(b.companion_id).first()) return void (await accept(env, b));
     const to = await emailOf(env, b.companion_id);
     if (to) await mail(env, to, "You have a new booking request", `${b.title}, ${when(b.starts_at)}, ${kes(b.total)}.\nPlease accept or decline it within ${ANSWER_HOURS} hours: ${env.APP_URL}/bookings/${b.id}`);
     return;

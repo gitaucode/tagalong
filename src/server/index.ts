@@ -8,6 +8,7 @@ import { companions, media } from "./companions";
 import { type App, fail } from "./lib";
 import { confirmPayment, tidy } from "./money";
 import { fromPaystack } from "./paystack";
+import { addSamples } from "./samples";
 
 const app = new Hono<App>();
 
@@ -60,5 +61,5 @@ app.route("/media", media);
 
 export default {
   fetch: app.fetch,
-  async scheduled(event, env) { await tidy(env, event.scheduledTime); },
+  async scheduled(event, env) { await addSamples(env); await tidy(env, event.scheduledTime); },
 } satisfies ExportedHandler<Env>;

@@ -8,11 +8,11 @@ Book friendly company by the hour. React pages, a Hono API on Cloudflare Workers
 npm install
 cp .dev.vars.example .dev.vars
 npm run db:local      # creates the tables
-npm run seed:local    # adds 42 made-up people (stock photos, local only)
+npm run seed:local    # adds sample people and accounts to log in with
 npm run dev           # http://localhost:8787
 ```
 
-Log in as `customer@example.com`, `admin@example.com` or `woman-imani@example.com`. The code fills itself in on your own computer.
+Log in as `customer@example.com`, `admin@example.com` or `wanjiru@example.com`. The code fills itself in on your own computer.
 With no Paystack key, checkout is a "Pretend to pay" button.
 
 `npm test` runs the whole flow against a throwaway database: bookings, refunds, payouts, privacy and permissions.
@@ -29,6 +29,11 @@ With no Paystack key, checkout is a "Pretend to pay" button.
 3. **Admin.** Put your email in `ADMIN_EMAILS`. Several are fine, separated by commas.
 4. **Address.** Set `APP_URL` to the site's real address.
 5. **Paystack test key.** `npx wrangler secret put PAYSTACK_SECRET_KEY` and paste your `sk_test_` key. In Paystack, set the test webhook to `<APP_URL>/api/paystack/webhook`. If your dashboard shows a `whsec_` signing secret, add it as `PAYSTACK_WEBHOOK_SECRET`.
+
+## Sample people
+
+A test site fills itself with 45 made-up people from across Africa (`src/server/samples.json`). They're labelled "Sample", accept bookings by themselves, and disappear once `APP_ENV` is `live`. The photos are free stock pictures from Unsplash and Pexels, each with its source in that file.
+Search engines are told to stay away while testing. Remove the `X-Robots-Tag` line in `public/_headers` when you launch.
 
 ## Rules the code enforces
 
