@@ -1,0 +1,4 @@
+APP_ENV=local
+APP_URL=http://localhost:8787
+ADMIN_EMAILS=admin@example.com
+# PAYSTACK_SECRET_KEY=sk_test_xxx   (leave out to use the built-in pretend checkout)

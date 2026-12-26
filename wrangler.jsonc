@@ -1,0 +1,33 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "tagalong",
+  "main": "src/server/index.ts",
+  "compatibility_date": "2026-12-26",
+  "observability": { "enabled": true, "traces": { "enabled": true } },
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*", "/media/*"]
+  },
+  "d1_databases": [
+    { "binding": "DB", "database_name": "tagalong", "database_id": "c29d344d-5d4d-4fa1-a662-1e83976d5385", "migrations_dir": "migrations" }
+  ],
+  "r2_buckets": [{ "binding": "FILES", "bucket_name": "tagalong-files" }],
+  "send_email": [{ "name": "EMAIL" }],
+  // Every 10 minutes: expire unanswered bookings, finish past ones, release payouts.
+  "triggers": { "crons": ["*/10 * * * *"] },
+  "vars": {
+    // "test" allows only Paystack test keys. "live" is refused until ALLOW_LIVE_PAYMENTS is "yes".
+    "APP_ENV": "test",
+    "ALLOW_LIVE_PAYMENTS": "no",
+    // "manual": an admin releases each payout. "auto": sent through Paystack Transfers once due.
+    "PAYOUT_MODE": "manual",
+    "APP_URL": "https://tagalong.stephen-gitau.workers.dev",
+    "MAIL_FROM": "",
+    "ADMIN_EMAILS": ""
+  }
+  // Secrets, set with `npx wrangler secret put NAME`:
+  //   PAYSTACK_SECRET_KEY      sk_test_...
+  //   PAYSTACK_WEBHOOK_SECRET  whsec_... (optional: the newer signed webhooks)
+}
