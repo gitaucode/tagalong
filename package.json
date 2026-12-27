@@ -6,8 +6,8 @@
     "dev": "npm run build && wrangler dev",
     "build": "tsc -p tsconfig.json && tsc -p tsconfig.server.json && vite build",
     "types": "wrangler types src/server/env.d.ts --strict-vars=false",
-    "db:local": "wrangler d1 migrations apply tagalong --local",
-    "db:remote": "wrangler d1 migrations apply tagalong --remote",
+    "db:local": "wrangler d1 migrations apply tagalong-eu --local",
+    "db:remote": "wrangler d1 migrations apply tagalong-eu --remote",
     "seed:local": "node scripts/seed.mjs",
     "test": "node --test --test-concurrency=1 test/*.test.mjs",
     "deploy": "wrangler deploy"

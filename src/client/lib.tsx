@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import type { Kind } from "../shared";
 
 export type Me = { id: string; email: string; name: string; gender: "woman" | "man" | null; dob: string | null; idStatus: "none" | "pending" | "approved" | "rejected"; idNote: string; admin: boolean; profile: string | null; unread: number };
-export type Person = { id: string; name: string; age: number; gender: "woman" | "man"; city: string; kind: Kind; headline: string; languages: string; price: number; mode: "person" | "online" | "both"; accepts: "anyone" | "woman" | "man"; days: number[]; voice: boolean; photos: string[]; done: number; rating: number | null; reviews: number; isNew: boolean; sample: boolean; about?: string };
+export type Person = { id: string; name: string; age: number; gender: "woman" | "man"; city: string; kind: Kind; headline: string; languages: string; price: number; mode: "person" | "online" | "both"; accepts: "anyone" | "woman" | "man"; days: number[]; voice: boolean; photos: string[]; done: number; rating: number | null; reviews: number; isNew: boolean; sample: boolean; about?: string; next?: { day: string; time: string } | null };
 export type Booking = {
   id: string; role: "customer" | "companion"; title: string; mode: "person" | "online"; place: string; note: string; callLink: string; startsAt: number; endsAt: number; hours: number; price: number; total: number;
   status: "unpaid" | "requested" | "accepted" | "done" | "expired" | "declined" | "cancelled"; refund: "none" | "needed" | "sent" | "done" | "failed"; other: { id: string; name: string; photo: string | null };
@@ -20,14 +20,16 @@ export async function api<T = { ok: true }>(method: string, path: string, data?:
 export const said = (e: unknown) => (e instanceof Error ? e.message : "Something went wrong. Please try again.");
 
 /** Loads something and says whether it's still loading or failed. */
+// Lists and profiles seen before show at once and are refreshed quietly behind the scenes.
+const seen = new Map<string, unknown>();
 export function useLoad<T>(path: string | null) {
   const [state, set] = useState<{ data?: T; error?: string; path?: string }>({});
   const reload = useCallback(async () => {
     if (!path) return;
-    try { const data = await api<T>("GET", path); set({ data, path }); } catch (e) { set((s) => ({ ...s, error: said(e), path })); }
+    try { const data = await api<T>("GET", path); if (path.startsWith("/companions") && !path.includes("/times")) seen.set(path, data); set({ data, path }); } catch (e) { seen.delete(path); set((s) => ({ data: s.path === path ? s.data : undefined, error: said(e), path })); }
   }, [path]);
   useEffect(() => { void reload(); }, [reload]);
-  return { data: state.path === path ? state.data : undefined, error: state.path === path ? state.error : undefined, reload };
+  return { data: state.path === path ? state.data : path ? (seen.get(path) as T | undefined) : undefined, error: state.path === path ? state.error : undefined, reload };
 }
 /** Runs an action once at a time and keeps its error message. */
 export function useAct() {
@@ -43,7 +45,10 @@ export const MeContext = createContext<{ me: Me | null | undefined; refresh: () 
 export const useMe = () => useContext(MeContext);
 export function useTitle(title: string) { useEffect(() => { document.title = title ? `${title} - Tagalong` : "Tagalong"; }, [title]); }
 
-export const photo = (id: string) => `/media/photo/${id}`;
+/** Sample photos are plain files, which skips a database lookup. */
+export const photo = (id: string, small = false) => id.startsWith("sample-") ? `/samples/${small ? `small/${id.slice(7)}.webp` : `${id.slice(7)}.jpg`}` : `/media/photo/${id}${small ? "?size=small" : ""}`;
+/** The small copy, already loaded by the card, fills the space until the big one arrives. */
+export const behind = (id: string) => ({ backgroundImage: `url("${photo(id, true)}")` });
 export const when = (at: number, long = false) => new Date(at).toLocaleString("en-GB", { timeZone: "Africa/Nairobi", weekday: "short", day: "numeric", month: long ? "long" : "short", hour: "2-digit", minute: "2-digit" });
 export const hoursText = (n: number) => (n === 1 ? "1 hour" : `${n} hours`);
 export const MODE = { person: "In person", online: "Online", both: "Either way" };
@@ -67,7 +72,7 @@ export const Icon = ({ name, size = 20 }: { name: keyof typeof ICONS | string; s
   <svg aria-hidden="true" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">{ICONS[name]}</svg>
 );
 export const Star = ({ n }: { n: number | string }) => <span className="star"><svg role="img" aria-label="Rated" width="14" height="14" viewBox="0 0 24 24" fill="#e5a800"><path d="M12 2l3 6.600 7 .8-5.200 4.900 1.400 7.100L12 17.900l-6.200 3.500 1.400-7.100L2 9.400l7-.8z" /></svg>{n}</span>;
-export const Face = ({ name, id, large }: { name: string; id: string | null; large?: boolean }) => id ? <img className={`face${large ? " lg" : ""}`} src={photo(id)} alt="" /> : <span aria-hidden="true" className={`face${large ? " lg" : ""}`}>{name[0]}</span>;
+export const Face = ({ name, id, large }: { name: string; id: string | null; large?: boolean }) => id ? <img className={`face${large ? " lg" : ""}`} src={photo(id, true)} alt="" /> : <span aria-hidden="true" className={`face${large ? " lg" : ""}`}>{name[0]}</span>;
 export const Oops = ({ children }: { children?: ReactNode }) => children ? <p role="alert" className="alert">{children}</p> : null;
 export const Wait = ({ error }: { error?: string }) => <div className="wrap page">{error ? <Oops>{error}</Oops> : <p className="muted" role="status">Loading...</p>}</div>;
 export function Chips<T extends string | number>({ label, options, value, onPick }: { label: string; options: readonly (readonly [T, string])[]; value: T | T[]; onPick: (v: T) => void }) {

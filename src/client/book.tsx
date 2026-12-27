@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { DISPUTE_REASONS, FREE_CANCEL_HOURS, HOURS_MAX, KINDS, OFFERS, PAYOUT_DELAY_HOURS, eatTime, kes } from "../shared";
-import { type Booking, type Person, Chips, Face, Icon, MODE, Oops, PlayIcon, Star, Wait, api, hoursText, photo, useAct, useLoad, useMe, useTitle, useVoice, when } from "./lib";
+import { type Booking, type Person, Chips, Face, Icon, MODE, Oops, PlayIcon, Star, Wait, api, behind, hoursText, photo, useAct, useLoad, useMe, useTitle, useVoice, when } from "./lib";
 
 const dayName = (day: string, i: number) => (i === 0 ? "Today" : new Date(`${day}T12:00:00Z`).toLocaleDateString("en-GB", { weekday: "short", timeZone: "UTC" }));
 
@@ -36,7 +36,7 @@ export function Profile() {
         <div className="stack big">
           {p.sample && <p className="box y"><b>Sample profile.</b> This shows how Tagalong will look. The photo is a stock picture, the details and reviews are made up, and this person isn't on Tagalong.</p>}
           <div>
-            <div className={`gallery${p.photos.length < 2 ? " one" : ""}`}><img src={photo(p.photos[0]!)} alt={p.name} />{p.photos.length > 1 && <div>{p.photos.slice(1, 4).map((x) => <img key={x} src={photo(x)} alt="" />)}</div>}</div>
+            <div className={`gallery${p.photos.length < 2 ? " one" : ""}`}><img src={photo(p.photos[0]!)} style={behind(p.photos[0]!)} alt={p.name} />{p.photos.length > 1 && <div>{p.photos.slice(1, 4).map((x) => <img key={x} src={photo(x)} alt="" />)}</div>}</div>
             <div className="row between" style={{ marginTop: 22, gap: "14px 24px" }}>
               <div><h1>{p.name}<span style={{ fontWeight: 400 }} className="muted">, {p.age}</span></h1>
                 <div className="row" style={{ gap: "6px 14px", marginTop: 8, fontSize: 15 }}>{p.rating && <Star n={`${p.rating.toFixed(1)} (${p.reviews})`} />}<span>{p.done ? `${p.done} booked` : "New"}</span>{!p.sample && <span className="row" style={{ gap: 5 }}><Icon name="shield" size={18} />ID checked</span>}</div></div>

@@ -231,6 +231,11 @@ test("sample people fill a test site, say yes by themselves, and never show on a
     await site.cron(Date.now()); await site.cron(Date.now());
     const people = ok(await site.as()("GET", "/api/companions?side=woman")).people;
     assert.equal(people.length, 24); assert.ok(people.every((p) => p.sample && p.photos.length === 1));
+    // The preview opens from the list alone, so it has to agree with the full profile.
+    for (const p of people.slice(0, 3)) {
+      const full = ok(await site.as()("GET", `/api/companions/${p.id}`)).person;
+      assert.ok(p.about && full.about.startsWith(p.about)); assert.ok(p.next.day && /^\d\d:\d\d$/.test(p.next.time));
+    }
     const boss = await site.login("boss@test.co"), ben = await site.login("ben@test.co"); await verify(site, boss, ben, "Ben", "man");
     const who = people.find((p) => p.kind === "city" && p.done > 15).id, b = ok(await order(ben, who));
     ok(await ben("POST", `/api/bookings/${b.id}/pretend-pay`, {}));

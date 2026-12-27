@@ -121,7 +121,7 @@ account.delete("/me", async (c) => {
        AND (status IN ('unpaid','requested','accepted') OR refund_status IN ('needed','sent','failed') OR payout_status IN ('waiting','on_hold','ready','sending','failed'))`,
   ).bind(u.id).first<{ n: number }>();
   if (open?.n) fail(409, "You still have an open booking or payment. You can delete your account once it's finished.");
-  const files = await c.env.DB.prepare("SELECT key FROM photos WHERE user_id = ?1 UNION SELECT voice_key FROM profiles WHERE user_id = ?1 AND voice_key IS NOT NULL").bind(u.id).all<{ key: string }>();
+  const files = await c.env.DB.prepare("SELECT key FROM photos WHERE user_id = ?1 UNION SELECT key || '/small' FROM photos WHERE user_id = ?1 UNION SELECT voice_key FROM profiles WHERE user_id = ?1 AND voice_key IS NOT NULL").bind(u.id).all<{ key: string }>();
   const keys = [...files.results.map((f) => f.key), u.id_card_key, u.id_selfie_key].filter((k): k is string => !!k);
   if (keys.length) await c.env.FILES.delete(keys);
   await c.env.DB.batch([

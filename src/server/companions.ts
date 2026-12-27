@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import { BOOK_DAYS_AHEAD, HOURS_MAX, KINDS, PRICE_MAX, PRICE_MIN, START_TIMES, type Kind, ageFrom, eatDay, eatTime, eatWeekday } from "../shared";
+import { BOOK_DAYS_AHEAD, HOURS_MAX, KINDS, OFFERS, PRICE_MAX, PRICE_MIN, START_TIMES, type Kind, ageFrom, eatDay, eatTime, eatWeekday } from "../shared";
 import { type App, type Ctx, HOUR, body, fail, fileResponse, id, limit, me, pick, text, upload, verified, whole } from "./lib";
 import { UNPAID_MINUTES } from "./money";
 
@@ -24,14 +24,36 @@ const card = (r: Row) => ({
   days: r.days.split(",").filter(Boolean).map(Number), voice: !!r.voice_key, photos: (r.photos ?? "").split(",").filter(Boolean), done: r.done, rating: r.rating, reviews: r.reviews, sample: !!r.sample, isNew: Date.now() - r.live_at < 30 * 24 * HOUR,
 });
 
+type Busy = { starts_at: number; ends_at: number };
+const BUSY = "ends_at > ?1 AND (status IN ('requested','accepted') OR (status = 'unpaid' AND created_at > ?2))";
+function slots(days: string, busy: Busy[], hours: number, now: number) {
+  return Array.from({ length: BOOK_DAYS_AHEAD + 1 }, (_, i) => {
+    const day = eatDay(now + i * 24 * HOUR);
+    const works = days.split(",").includes(String(eatWeekday(day)));
+    const midnight = eatTime(day, "00:00") + 24 * HOUR;
+    const times = !works ? [] : START_TIMES.filter((t) => {
+      const start = eatTime(day, t), end = start + hours * HOUR;
+      return start >= now + HOUR && end <= midnight && !busy.some((b) => start < b.ends_at && end > b.starts_at);
+    });
+    return { day, times };
+  });
+}
+
 export const companions = new Hono<App>();
 
 companions.get("/companions", async (c) => {
   const gender = pick(c.req.query("side"), ["woman", "man"], "a side");
   const viewer = c.get("user")?.id ?? "";
   const rows = await c.env.DB.prepare(`${SELECT} WHERE ${visible(c.env)} AND u.gender = ?2 AND ${NOT_BLOCKED} ORDER BY p.live_at DESC LIMIT 300`).bind(viewer, gender).all<Row>();
+  // Enough for the quick preview to open without asking for anything else.
+  const now = Date.now(), busy = new Map<string, Busy[]>();
+  for (const b of (await c.env.DB.prepare(`SELECT companion_id id, starts_at, ends_at FROM bookings WHERE ${BUSY}`).bind(now, now - UNPAID_MINUTES * 60_000).all<Busy & { id: string }>()).results) busy.set(b.id, [...(busy.get(b.id) ?? []), b]);
+  const people = rows.results.map((r) => {
+    const free = slots(r.days, busy.get(r.id) ?? [], OFFERS[r.kind][0]![1], now).find((d) => d.times.length);
+    return { ...card(r), about: r.about.slice(0, 300), next: free ? { day: free.day, time: free.times[0] } : null };
+  });
   const saved = viewer ? (await c.env.DB.prepare("SELECT companion_id id FROM saved WHERE user_id = ?").bind(viewer).all<{ id: string }>()).results.map((s) => s.id) : [];
-  return c.json({ people: rows.results.map(card), saved });
+  return c.json({ people, saved });
 });
 
 companions.get("/companions/:id", async (c) => {
@@ -45,19 +67,8 @@ companions.get("/companions/:id", async (c) => {
 export async function freeTimes(env: Env, companion: string, hours: number, now = Date.now()) {
   const p = await env.DB.prepare("SELECT days FROM profiles WHERE user_id = ? AND status = 'live'").bind(companion).first<{ days: string }>();
   if (!p) return [];
-  const busy = (await env.DB.prepare(
-    "SELECT starts_at, ends_at FROM bookings WHERE companion_id = ? AND ends_at > ? AND (status IN ('requested','accepted') OR (status = 'unpaid' AND created_at > ?))",
-  ).bind(companion, now, now - UNPAID_MINUTES * 60_000).all<{ starts_at: number; ends_at: number }>()).results;
-  return Array.from({ length: BOOK_DAYS_AHEAD + 1 }, (_, i) => {
-    const day = eatDay(now + i * 24 * HOUR);
-    const works = p.days.split(",").includes(String(eatWeekday(day)));
-    const midnight = eatTime(day, "00:00") + 24 * HOUR;
-    const times = !works ? [] : START_TIMES.filter((t) => {
-      const start = eatTime(day, t), end = start + hours * HOUR;
-      return start >= now + HOUR && end <= midnight && !busy.some((b) => start < b.ends_at && end > b.starts_at);
-    });
-    return { day, times };
-  });
+  const busy = await env.DB.prepare(`SELECT starts_at, ends_at FROM bookings WHERE ${BUSY} AND companion_id = ?3`).bind(now, now - UNPAID_MINUTES * 60_000, companion).all<Busy>();
+  return slots(p.days, busy.results, hours, now);
 }
 companions.get("/companions/:id/times", async (c) => c.json({ days: await freeTimes(c.env, c.req.param("id"), whole(Number(c.req.query("hours")), 1, HOURS_MAX, "Hours")) }));
 
@@ -104,17 +115,29 @@ companions.put("/profile", async (c) => {
 
 const recheck = (env: Env, userId: string) => env.DB.prepare("UPDATE profiles SET status = 'pending' WHERE user_id = ? AND status IN ('live','paused')").bind(userId);
 
+/** Where the small copy of a photo is kept. */
+export const small = (key: string) => `${key}/small`;
+/** Null when it can't be done (say, the monthly free limit is used up). The original is used instead. */
+async function resize(env: Env, bytes: Uint8Array<ArrayBuffer>, width: number) {
+  try {
+    const out = await env.IMAGES.input(new Blob([bytes]).stream()).transform({ width, fit: "scale-down" }).output({ format: "image/webp", quality: 74 });
+    return await out.response().arrayBuffer();
+  } catch (e) { console.warn(JSON.stringify({ at: "resize", width, error: String(e) })); return null; }
+}
+
 companions.post("/profile/photos", async (c) => {
   const u = me(c);
   await limit(c.env, `photo:${u.id}`, 30, 3600);
   const { bytes, mime } = await upload(c, "image", 8);
   const photo = id(), key = `photo/${u.id}/${photo}`;
-  await c.env.FILES.put(key, bytes, { httpMetadata: { contentType: mime } });
+  const [large, little] = await Promise.all([resize(c.env, bytes, 1080), resize(c.env, bytes, 420)]);
+  await c.env.FILES.put(key, large ?? bytes, { httpMetadata: { contentType: large ? "image/webp" : mime } });
+  if (little) await c.env.FILES.put(small(key), little, { httpMetadata: { contentType: "image/webp" } });
   const r = await c.env.DB.prepare(
     "INSERT INTO photos (id, user_id, key, position) SELECT ?1, ?2, ?3, COALESCE(MAX(position), 0) + 1 FROM photos WHERE user_id = ?2 HAVING COUNT(*) < ?4",
   ).bind(photo, u.id, key, MAX_PHOTOS).run();
   if (!r.meta.changes) {
-    await c.env.FILES.delete(key);
+    await c.env.FILES.delete([key, small(key)]);
     fail(409, `You can have up to ${MAX_PHOTOS} photos.`);
   }
   await recheck(c.env, u.id).run();
@@ -127,7 +150,7 @@ companions.delete("/profile/photos/:photo", async (c) => {
        OR NOT EXISTS (SELECT 1 FROM profiles WHERE user_id = ?2 AND status IN ('live','paused','pending'))) RETURNING key`,
   ).bind(c.req.param("photo"), me(c).id).first<{ key: string }>();
   if (!row) fail(409, "Add another photo before you remove this one.");
-  await c.env.FILES.delete(row.key);
+  await c.env.FILES.delete([row.key, small(row.key)]);
   return c.json({ ok: true });
 });
 companions.put("/profile/voice", async (c) => {
@@ -164,7 +187,7 @@ type Shown = { key: string | null; user_id: string; live: number };
 async function show(c: Ctx, row: Shown | null) {
   if (!row?.key || !(row.live || row.user_id === c.get("user")?.id || c.get("admin"))) fail(404, "Not found.");
   if (row.key.startsWith("asset:")) return c.env.ASSETS.fetch(new URL(row.key.slice(6), c.req.url));
-  const file = await c.env.FILES.get(row.key);
+  const file = (c.req.query("size") === "small" ? await c.env.FILES.get(small(row.key)) : null) ?? (await c.env.FILES.get(row.key));
   if (!file) fail(404, "Not found.");
   return fileResponse(file, row.live ? "public, max-age=3600" : "private, no-store");
 }

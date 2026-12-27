@@ -13,10 +13,13 @@
     "not_found_handling": "single-page-application",
     "run_worker_first": ["/api/*", "/media/*"]
   },
+  // Both in Western Europe, the closest region to East Africa.
   "d1_databases": [
-    { "binding": "DB", "database_name": "tagalong", "database_id": "c29d344d-5d4d-4fa1-a662-1e83976d5385", "migrations_dir": "migrations" }
+    { "binding": "DB", "database_name": "tagalong-eu", "database_id": "2e59ebaa-5843-4f7c-9b5c-683a196e3734", "migrations_dir": "migrations" }
   ],
-  "r2_buckets": [{ "binding": "FILES", "bucket_name": "tagalong-files" }],
+  "r2_buckets": [{ "binding": "FILES", "bucket_name": "tagalong-files-eu" }],
+  // Makes the small copy of each uploaded photo.
+  "images": { "binding": "IMAGES" },
   "send_email": [{ "name": "EMAIL" }],
   // Every 10 minutes: expire unanswered bookings, finish past ones, release payouts.
   "triggers": { "crons": ["*/10 * * * *"] },

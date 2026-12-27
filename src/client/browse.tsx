@@ -1,7 +1,7 @@
 import { type MouseEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
-import { KINDS, type Kind, OFFERS, eatHour, eatWeekday, eatDay, kes } from "../shared";
-import { type Person, Icon, MODE, Oops, PlayIcon, Star, api, photo, useLoad, useMe, useTitle, useVoice } from "./lib";
+import { KINDS, type Kind, eatHour, eatWeekday, eatDay, kes } from "../shared";
+import { type Person, Icon, MODE, Oops, PlayIcon, Star, api, behind, photo, useLoad, useMe, useTitle, useVoice } from "./lib";
 
 const ART: Record<Kind | "all", [string, string]> = {
   all: ["M4 4h7v7H4zM13 13h7v7h-7z", "M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"],
@@ -26,14 +26,14 @@ const Heart = ({ on }: { on: boolean }) => <svg aria-hidden="true" width="24" he
 const place = (p: Person) => (p.mode === "online" ? "Online" : `${p.city}${p.mode === "both" ? " or online" : ""}`);
 const only = (p: Person) => (p.accepts === "anyone" ? "" : `${p.accepts === "woman" ? "Women" : "Men"} only`);
 
-export function Card({ p, saved, onSave, onPeek }: { p: Person; saved: boolean; onSave: () => void; onPeek: () => void }) {
+export function Card({ p, saved, first, onSave, onPeek }: { p: Person; saved: boolean; first?: boolean; onSave: () => void; onPeek: () => void }) {
   // A plain tap opens the preview. Opening in a new tab still goes to the full page.
   const tap = (e: MouseEvent) => { if (e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return; e.preventDefault(); onPeek(); };
   const badge = p.sample ? "Sample" : p.isNew && !p.reviews ? "New" : p.done >= 20 && (p.rating ?? 0) >= 4.8 ? "Top rated" : "";
   return (
     <article className="card">
       <div className="pic">
-        <img src={photo(p.photos[0]!)} alt={p.name} loading="lazy" />
+        <img src={photo(p.photos[0]!, true)} alt={p.name} loading={first ? "eager" : "lazy"} fetchPriority={first ? "high" : "auto"} />
         {badge && <span className={`badge${badge === "New" ? "" : badge === "Sample" ? " sample" : " top"}`}>{badge}</span>}
         <button type="button" className="heart" aria-pressed={saved} aria-label={`${saved ? "Remove" : "Save"} ${p.name}`} onClick={onSave}><Heart on={saved} /></button>
         {p.voice && <Voice id={p.id} name={p.name} />}
@@ -55,16 +55,14 @@ const dayText = (day: string, now = Date.now()) => day === eatDay(now) ? "Today"
 function Peek({ p, saved, onSave, onClose }: { p: Person; saved: boolean; onSave: () => void; onClose: () => void }) {
   const box = useRef<HTMLDialogElement>(null), shown = useRef(false);
   const [i, setI] = useState(0);
-  const { data } = useLoad<{ person: Person }>(`/companions/${p.id}`);
-  const { data: free } = useLoad<{ days: { day: string; times: string[] }[] }>(`/companions/${p.id}/times?hours=${OFFERS[p.kind][0]![1]}`);
-  const next = free?.days.find((d) => d.times.length);
+  useLoad(`/companions/${p.id}`); // Fetched ahead, so the full profile opens at once.
   useLayoutEffect(() => { const d = box.current!; d.showModal(); shown.current = true; return () => { shown.current = false; d.close(); }; }, []);
   const close = () => { if (!shown.current) return; shown.current = false; onClose(); }; // Only once, or a double tap would leave the page.
   const turn = (d: number) => setI((n) => (n + d + p.photos.length) % p.photos.length);
   return (
     <dialog ref={box} className="peek" aria-labelledby="peek-name" onCancel={(e) => { e.preventDefault(); close(); }} onClose={(e) => { if (!e.currentTarget.open) close(); }} onClick={(e) => { if (e.target === e.currentTarget) close(); }}>
       <div className="peek-in">
-        <div className="pic"><img src={photo(p.photos[i]!)} alt={p.name} />{p.sample && <span className="badge">Sample</span>}
+        <div className="pic"><img key={i} src={photo(p.photos[i]!)} style={behind(p.photos[i]!)} alt={p.name} />{p.sample && <span className="badge">Sample</span>}
           {p.photos.length > 1 && <><button type="button" className="round prev" aria-label="Previous photo" onClick={() => turn(-1)}><Icon name="back" size={18} /></button><button type="button" className="round next" aria-label="Next photo" onClick={() => turn(1)}><Icon name="next" size={18} /></button><span className="count">{i + 1} of {p.photos.length}</span></>}
           <button type="button" className="heart" aria-pressed={saved} aria-label={`${saved ? "Remove" : "Save"} ${p.name}`} onClick={onSave}><Heart on={saved} /></button>
           {p.voice && <Voice id={p.id} name={p.name} />}
@@ -74,9 +72,9 @@ function Peek({ p, saved, onSave, onClose }: { p: Person; saved: boolean; onSave
             <div><h2 id="peek-name">{p.name}<span>, {p.age}</span></h2>
               <div className="row small" style={{ gap: "4px 12px", marginTop: 4 }}>{p.rating && <Star n={`${p.rating.toFixed(1)} (${p.reviews})`} />}<span className="muted">{p.done ? `${p.done} booked` : "Be the first to book"}</span></div></div>
             <p className="strong">{p.headline}</p>
-            <p className="bio">{data?.person.about}</p>
+            <p className="bio">{p.about}</p>
             <div className="row" style={{ gap: 6 }}><span className="tag y">{KINDS[p.kind]}</span><span className="tag">{place(p)}</span><span className="tag">Speaks {p.languages}</span>{only(p) && <span className="tag">{only(p)}</span>}</div>
-            <p className="free"><Icon name="calendar" size={18} /><span>{!free ? "Checking free times..." : next ? <>Next free: <b>{dayText(next.day)} at {next.times[0]}</b></> : "No free times this week"}</span></p>
+            <p className="free"><Icon name="calendar" size={18} /><span>{p.next ? <>Next free: <b>{dayText(p.next.day)} at {p.next.time}</b></> : "No free times this week"}</span></p>
             {p.sample && <p className="small muted">Sample profile. The photo is a stock picture and the details are made up.</p>}
           </div>
           <div className="row between end"><div><span className="price">{kes(p.price)}</span><span className="muted">/hr</span></div><Link className="btn yellow" to={`/p/${p.id}`} replace>View full profile</Link></div>
@@ -117,7 +115,7 @@ export function Browse({ side }: { side: "woman" | "man" }) {
   };
   const one = kind && kind in KINDS ? { title: KINDS[kind], list: pool.filter((p) => p.kind === kind) } : shelves.find((s) => s.id === row);
   const count = (n: number) => `${n} ${women ? (n === 1 ? "woman" : "women") : n === 1 ? "man" : "men"}`;
-  const cards = (list: Person[]) => list.map((p) => <Card key={p.id} p={p} saved={!!data?.saved.includes(p.id)} onSave={() => void save(p.id)} onPeek={() => go(here.pathname + here.search, { state: { peek: p.id } })} />);
+  const cards = (list: Person[], top = false) => list.map((p, i) => <Card key={p.id} p={p} first={top && i < 6} saved={!!data?.saved.includes(p.id)} onSave={() => void save(p.id)} onPeek={() => go(here.pathname + here.search, { state: { peek: p.id } })} />);
   // The open preview is kept in the browser history, so the phone's back button closes it.
   const peek = data?.people.find((p) => p.id === (here.state as { peek?: string } | null)?.peek);
   return (
@@ -142,8 +140,8 @@ export function Browse({ side }: { side: "woman" | "man" }) {
         </div>
         {error && <div className="shelf"><Oops>{error}</Oops></div>}
         {!data && !error && <p className="shelf muted" role="status">Loading...</p>}
-        {data && one && <section className="shelf"><div className="row between"><div><h2>{one.title}</h2><p className="sub">{count(one.list.length)}</p></div><button type="button" className="link strong" onClick={() => setParams({})}>Back to everyone</button></div><div className="grid">{cards(one.list)}</div></section>}
-        {data && !one && shelves.map((s) => <Rail key={s.id} s={s} onAll={() => setParams({ row: s.id })}>{cards(s.list)}</Rail>)}
+        {data && one && <section className="shelf"><div className="row between"><div><h2>{one.title}</h2><p className="sub">{count(one.list.length)}</p></div><button type="button" className="link strong" onClick={() => setParams({})}>Back to everyone</button></div><div className="grid">{cards(one.list, true)}</div></section>}
+        {data && !one && shelves.map((s, i) => <Rail key={s.id} s={s} onAll={() => setParams({ row: s.id })}>{cards(s.list, !i)}</Rail>)}
         {data && (one ? !one.list.length : !shelves.length) && <div className="box center stack" style={{ marginTop: 34, alignItems: "center", padding: "48px 24px" }}><h2>{data.people.length ? "No one matches that yet" : "The first people are joining now"}</h2><p className="muted">{data.people.length ? "Try another activity or price." : "Check back soon, or be one of the first to offer your time."}</p>{data.people.length ? <button className="btn" onClick={() => { setMode("all"); setMax(99999); setCity(""); setParams({}); }}>Show everyone</button> : <Link className="btn" to="/offer">Offer your time</Link>}</div>}
         <section className="box y row between" style={{ marginTop: 48, padding: "24px 28px" }}><div><h2>Got a few free hours?</h2><p>Set your own price, choose who can book you, and say no whenever you like.</p></div><Link className="btn" to="/offer">Offer your time</Link></section>
       </main>
