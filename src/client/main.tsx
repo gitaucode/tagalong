@@ -21,6 +21,23 @@ function Need({ children, admin }: { children: ReactNode; admin?: boolean }) {
   return children;
 }
 
+function Footer() {
+  const side = useLocation().pathname === "/men" ? "/men" : "/";
+  const cols: [string, [string, string][]][] = [
+    ["Find company", [["/", "Women"], ["/men", "Men"], [`${side}?for=city`, "City guides"], [`${side}?for=meals`, "Meals"], [`${side}?for=chat`, "Chat or call"]]],
+    ["About", [["/how", "How it works"], ["/offer", "Offer your time"], ["/safety", "Staying safe"], ["/help", "Help"]]],
+  ];
+  return (
+    <footer className="foot" onClick={(e) => { if ((e.target as HTMLElement).closest("a")) window.scrollTo(0, 0); }}><div className="wrap">
+      <div className="top">
+        <div className="intro"><Logo /><p>Friendly company, in person or online. No dating or sexual services. Everyone is 18 or over and ID checked.</p></div>
+        {cols.map(([title, links]) => <nav key={title} aria-label={title}><h2>{title}</h2>{links.map(([to, text]) => <Link key={text} to={to}>{text}</Link>)}</nav>)}
+      </div>
+      <div className="end"><span>© {new Date().getFullYear()} Tagalong</span><span><Link to="/terms">Terms</Link><Link to="/privacy">Privacy</Link></span></div>
+    </div></footer>
+  );
+}
+
 function App() {
   const [me, setMe] = useState<Me | null | undefined>(undefined);
   const [test, setTest] = useState(false);
@@ -46,7 +63,7 @@ function App() {
         <Route path="/how" element={<How />} /><Route path="/safety" element={<Safety />} /><Route path="/help" element={<Help />} /><Route path="/terms" element={<Terms />} /><Route path="/privacy" element={<Privacy />} />
         <Route path="*" element={<main className="wrap page center stack" style={{ alignItems: "center" }}><h1>We can't find that page</h1><Link className="btn" to="/">Go to the start</Link></main>} />
       </Routes>
-      {!pathname.startsWith("/messages") && <footer className="foot"><div className="wrap"><p style={{ padding: "10px 0" }}>Friendly company only. No dating or sexual services. Everyone is 18+ and ID checked.</p><div><Link to="/help">Help</Link><Link to="/safety">Safety</Link><Link to="/terms">Terms</Link><Link to="/privacy">Privacy</Link></div></div></footer>}
+      {!pathname.startsWith("/messages") && <Footer />}
       {me && <nav className="tabs" aria-label="App">{([["/", "search", "Browse"], ["/bookings", "calendar", "Bookings"], ["/messages", "message", "Messages"], ["/account", "person", "Account"]] as const).map(([to, icon, t]) => <NavLink key={to} to={to} end={to === "/"}><Icon name={icon} size={24} />{t}{to === "/messages" && dot}</NavLink>)}</nav>}
     </MeContext.Provider>
   );

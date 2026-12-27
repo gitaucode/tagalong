@@ -7,3 +7,5 @@
   Content-Security-Policy: default-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'
 # No long caching for scripts: during a deploy a request can briefly get the home page instead,
 # and a browser would then keep that wrong answer. Browsers re-check instead, which is quick.
+/samples/*
+  Cache-Control: public, max-age=3600
